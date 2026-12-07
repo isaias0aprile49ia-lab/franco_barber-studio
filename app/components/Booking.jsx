@@ -3,7 +3,10 @@ import { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { Lock, Check, CreditCard, ChevronDown, ChevronLeft, ChevronRight, X, ArrowLeft, ArrowRight, MapPin, User, Phone, Mail, Users } from 'lucide-react';
 import { contact } from '../lib/data';
-import { getCurrentUser, createBooking, onAuthChange, userToAuthShape, getShopServices, getShopBarbers } from '../lib/store';
+import {
+  getCurrentUser, createBooking, onAuthChange, userToAuthShape, getShopServices, getShopBarbers, getBusySlots,
+  getShop, getPublicBrand, getSelectedShopSlug, setSelectedShopSlug, SHOP_EVENT,
+} from '../lib/store';
 
 // Prezzo visualizzato: il SaaS salva price (numero) + eventuale price_label
 const servicePriceLabel = (s) => (s ? (s.price_label || (s.price != null ? `${s.price}€` : '')) : '');
@@ -30,16 +33,43 @@ function buildMonthGrid(year, month) {
   return cells;
 }
 
-function buildSlots(date) {
+const CLOSE_MIN = 20 * 60; // 20:00
+
+// Calcola gli orari disponibili confrontando ogni slot con le prenotazioni
+// REALI del salone (busy) tenendo conto della durata del servizio scelto e
+// del numero di barbieri (capienza). Uno slot è occupato solo se non resta
+// nessun barbiere libero, o se il salone è chiuso (blocco senza barbiere).
+function buildSlots(date, busy, barberCount, serviceDuration) {
   if (!date) return [];
-  const day = date.getDate();
+  const dur = serviceDuration || 30;
+  const capacity = Math.max(barberCount, 1);
+  const now = new Date();
+  const isToday = isSameDay(date, now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
   const result = [];
   for (let h = 9; h < 20; h++) {
     for (let m = 0; m < 60; m += 30) {
       const time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-      const seed = (day * 7 + h * 3 + m) % 11;
-      let available = seed > 2;
-      if (h === 13) available = false;
+      const startMin = h * 60 + m;
+      const endMin = startMin + dur;
+      let available = true;
+      // L'appuntamento deve terminare entro la chiusura
+      if (endMin > CLOSE_MIN) available = false;
+      // Niente slot già passati per la giornata di oggi
+      if (available && isToday && startMin <= nowMin) available = false;
+      if (available) {
+        const overlapping = busy.filter((b) => b.startMin < endMin && b.endMin > startMin);
+        const shopClosed = overlapping.some((b) => b.isBlock && b.barberId == null);
+        // Conta quanti barbieri sono occupati in questo intervallo
+        const takenBarbers = new Set();
+        let anyBarberTaken = 0;
+        overlapping.forEach((b) => {
+          if (b.barberId) takenBarbers.add(b.barberId);
+          else anyBarberTaken += 1;
+        });
+        const occupied = takenBarbers.size + anyBarberTaken;
+        if (shopClosed || occupied >= capacity) available = false;
+      }
       result.push({ time, available });
     }
   }
@@ -70,6 +100,14 @@ export default function Booking() {
   const [currentUser, setCurrentUser] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [busy, setBusy] = useState([]); // franjas ocupadas del día seleccionado
+  const [shopSlug, setShopSlug] = useState(getSelectedShopSlug);
+  const [shop, setShop] = useState(null);
+  const [brand, setBrand] = useState(null);
+  const [consentWhatsapp, setConsentWhatsapp] = useState(false);
+  const [consentEmail, setConsentEmail] = useState(false);
+  const locations = brand?.locations || [];
+  const offerConsent = !!brand?.marketing_ready;
 
   // Track auth state and prefill fields
   useEffect(() => {
@@ -94,17 +132,37 @@ export default function Booking() {
     return () => { mounted = false; unsub(); };
   }, []);
 
-  // Carica servizi e barbieri REALI dal SaaS (stessa base dati)
+  // Marca e sedi (per il selettore di sede e i consensi promozionali)
+  useEffect(() => {
+    getPublicBrand().then(setBrand);
+    const onShop = (e) => setShopSlug(e.detail?.slug || getSelectedShopSlug());
+    window.addEventListener(SHOP_EVENT, onShop);
+    return () => window.removeEventListener(SHOP_EVENT, onShop);
+  }, []);
+
+  // Carica servizi e barbieri REALI della sede scelta dal SaaS (stessa base dati)
   useEffect(() => {
     let mounted = true;
-    getShopServices().then((s) => {
+    getShop(shopSlug).then((s) => { if (mounted) setShop(s); });
+    getShopServices(shopSlug).then((s) => {
       if (!mounted) return;
       setServices(s);
-      setServiceId((cur) => cur || s[0]?.id || null);
+      setServiceId((cur) => (s.some((x) => x.id === cur) ? cur : s[0]?.id || null));
     });
-    getShopBarbers().then((b) => { if (mounted) setBarbers(b); });
+    getShopBarbers(shopSlug).then((b) => {
+      if (!mounted) return;
+      setBarbers(b);
+      setBarberId((cur) => (b.some((x) => x.id === cur) ? cur : ''));
+    });
     return () => { mounted = false; };
-  }, []);
+  }, [shopSlug]);
+
+  const chooseShop = (slug) => {
+    if (slug === shopSlug) return;
+    setBusy([]);
+    setTime(null);
+    setSelectedShopSlug(slug);
+  };
 
   // Open the booking modal on link clicks / hash
   useEffect(() => {
@@ -127,7 +185,7 @@ export default function Booking() {
     // Apertura da una card servizio: preseleziona il servizio e va al primo step
     const onPrenotaServizio = (e) => {
       const id = e.detail?.serviceId;
-      if (id && services.some((s) => s.id === id)) setServiceId(id);
+      if (id) setServiceId(id);
       setStep('service');
       openBooking();
     };
@@ -156,8 +214,20 @@ export default function Booking() {
     };
   }, [open]);
 
+  // Carica le prenotazioni reali del giorno scelto (mentre il modale è aperto)
+  useEffect(() => {
+    if (!open || !selectedDate) return;
+    let active = true;
+    getBusySlots(selectedDate, shopSlug).then((b) => { if (active) setBusy(b); });
+    return () => { active = false; };
+  }, [open, selectedDate, shopSlug]);
+
   const cells = useMemo(() => buildMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-  const slots = useMemo(() => buildSlots(selectedDate), [selectedDate]);
+  const serviceDuration = services.find((s) => s.id === serviceId)?.duration_minutes;
+  const slots = useMemo(
+    () => buildSlots(selectedDate, busy, barbers.length, serviceDuration),
+    [selectedDate, busy, barbers.length, serviceDuration]
+  );
   const firstAvailable = slots.find((s) => s.available)?.time ?? null;
   const activeTime = slots.some((s) => s.available && s.time === time) ? time : firstAvailable;
   const service = services.find((s) => s.id === serviceId);
@@ -189,6 +259,8 @@ export default function Booking() {
     setClientName('');
     setClientPhone('');
     setClientEmail('');
+    setConsentWhatsapp(false);
+    setConsentEmail(false);
   };
 
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail);
@@ -196,13 +268,15 @@ export default function Booking() {
   const validName = clientName.trim().length >= 2;
   const formValid = validName && validPhone && validEmail;
 
-  const mapsSrc = `https://www.google.com/maps?q=${encodeURIComponent(contact.address)}&output=embed`;
+  const shopAddress = shop?.address ? [shop.address, shop.city].filter(Boolean).join(', ') : contact.address;
+  const mapsSrc = `https://www.google.com/maps?q=${encodeURIComponent(shopAddress)}&output=embed`;
 
   const submitBooking = async (e) => {
     e.preventDefault();
     if (!formValid || saving || !service) return;
     setSaveError(''); setSaving(true);
     const { error } = await createBooking({
+      shopSlug,
       clientName, clientPhone, clientEmail,
       serviceId: service.id,
       serviceName: service.name,
@@ -213,6 +287,8 @@ export default function Booking() {
       barberId: barber ? barber.id : null,
       barberName: barber ? barber.name : null,
       payment,
+      marketingWhatsapp: offerConsent && consentWhatsapp,
+      marketingEmail: offerConsent && consentEmail,
     });
     setSaving(false);
     if (error) { setSaveError(error.message || 'Errore nel salvataggio'); return; }
@@ -254,6 +330,25 @@ export default function Booking() {
         {/* ── STEP 1: Servizio ── */}
         {step === 'service' && (
           <div className={styles.stepPanel}>
+            {locations.length > 1 && (
+              <>
+                <span className={styles.colLabel}>Scegli la sede</span>
+                <div className={styles.serviceList}>
+                  {locations.map((l) => (
+                    <button
+                      key={l.slug}
+                      type="button"
+                      className={`${styles.serviceItem} ${shopSlug === l.slug ? styles.serviceActive : ''}`}
+                      onClick={() => chooseShop(l.slug)}
+                      aria-pressed={shopSlug === l.slug}
+                    >
+                      <span className={styles.serviceName}>{l.name}</span>
+                      <span className={styles.servicePrice}>{l.city || ''}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <span className={styles.colLabel}>Scegli il servizio</span>
             <div className={styles.serviceList}>
               {services.map((s) => (
@@ -270,7 +365,7 @@ export default function Booking() {
             </div>
             <div className={styles.stepNav}>
               <span />
-              <button type="button" className={`btn btn-gold ${styles.nextBtn}`} onClick={() => setStep('datetime')}>
+              <button type="button" className={`btn btn-gold ${styles.nextBtn}`} disabled={!service} onClick={() => setStep('datetime')}>
                 Continua <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
@@ -437,6 +532,25 @@ export default function Booking() {
                   <ChevronDown size={16} className={styles.arrowIcon} aria-hidden="true" />
                 </div>
 
+                {offerConsent && (
+                  <fieldset className={styles.consent}>
+                    <legend className={styles.consentLegend}>Promozioni (facoltativo)</legend>
+                    <label className={styles.consentRow}>
+                      <input type="checkbox" checked={consentWhatsapp} onChange={(e) => setConsentWhatsapp(e.target.checked)} />
+                      <span>Voglio ricevere offerte e novità di {brand.name} su WhatsApp.</span>
+                    </label>
+                    <label className={styles.consentRow}>
+                      <input type="checkbox" checked={consentEmail} onChange={(e) => setConsentEmail(e.target.checked)} />
+                      <span>Voglio ricevere offerte e novità di {brand.name} via email.</span>
+                    </label>
+                    <p className={styles.consentNote}>
+                      Puoi prenotare anche senza. Titolare: {brand.legal_name}. Puoi revocare il consenso
+                      in qualsiasi momento scrivendo a {brand.privacy_email}.{' '}
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer">Informativa privacy</a>
+                    </p>
+                  </fieldset>
+                )}
+
                 {saveError && <p className={styles.saveError}>{saveError}</p>}
 
                 <div className={styles.stepNav}>
@@ -453,6 +567,12 @@ export default function Booking() {
               <aside className={styles.contactSummary}>
                 <span className={styles.colLabel}>Riepilogo</span>
                 <div className={styles.summaryCard}>
+                  {shop && (
+                    <div className={styles.detailRow}>
+                      <span className={styles.detailLabel}>Sede</span>
+                      <span className={styles.detailVal}>{shop.name}</span>
+                    </div>
+                  )}
                   <div className={styles.detailRow}>
                     <span className={styles.detailLabel}>Servizio</span>
                     <span className={styles.detailVal}>{service?.name}</span>
@@ -500,6 +620,7 @@ export default function Booking() {
                 <div className={styles.receiptRow}><span>Cliente</span><strong>{clientName}</strong></div>
                 <div className={styles.receiptRow}><span>Telefono</span><strong>{clientPhone}</strong></div>
                 <div className={styles.receiptRow}><span>Email</span><strong>{clientEmail}</strong></div>
+                {shop && <div className={styles.receiptRow}><span>Sede</span><strong>{shop.name}</strong></div>}
                 <div className={styles.receiptRow}><span>Servizio</span><strong>{service?.name}</strong></div>
                 <div className={styles.receiptRow}><span>Data e ora</span><strong>{selectedDate.getDate()} {MONTHS[selectedDate.getMonth()]} · {activeTime}</strong></div>
                 <div className={styles.receiptRow}><span>Barbiere</span><strong>{barberLabel}</strong></div>
@@ -510,11 +631,11 @@ export default function Booking() {
               <div className={styles.mapSection}>
                 <div className={styles.mapHeader}>
                   <MapPin size={16} className={styles.mapPin} aria-hidden="true" />
-                  <span>{contact.address}</span>
+                  <span>{shopAddress}</span>
                 </div>
                 <iframe
                   src={mapsSrc}
-                  title="Posizione di Franco Barber Studio"
+                  title={`Posizione di ${shop?.name || 'Franco Barber Studio'}`}
                   className={styles.mapFrame}
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"

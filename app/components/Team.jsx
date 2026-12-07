@@ -1,15 +1,19 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { getShopBarbers } from '../lib/store';
+import { getShopBarbers, SHOP_EVENT } from '../lib/store';
 import Reveal from './Reveal';
 import styles from './Team.module.css';
 
 export default function Team() {
   const [team, setTeam] = useState([]);
 
+  // Barbieri della sede scelta: si aggiornano quando il cliente cambia sede
   useEffect(() => {
-    getShopBarbers().then(setTeam);
+    const load = () => getShopBarbers().then(setTeam);
+    load();
+    window.addEventListener(SHOP_EVENT, load);
+    return () => window.removeEventListener(SHOP_EVENT, load);
   }, []);
 
   return (

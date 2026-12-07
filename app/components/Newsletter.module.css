@@ -45,6 +45,7 @@
 /* ---- Form ---- */
 .form {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.7rem;
   max-width: 460px;
   margin: 0 auto;
@@ -108,3 +109,18 @@
   .form { flex-direction: column; }
   .btn { width: 100%; justify-content: center; }
 }
+
+/* ---- Consenso (casella non spuntata, obbligatoria per iscriversi) ---- */
+.consentRow {
+  flex-basis: 100%;
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  text-align: left;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.consentRow input { margin-top: 0.2rem; flex-shrink: 0; accent-color: var(--gold); }
+.consentRow a { color: var(--gold-deep); text-decoration: underline; }

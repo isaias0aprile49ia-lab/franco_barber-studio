@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { getShopServices } from '../lib/store';
+import { getShopServices, SHOP_EVENT } from '../lib/store';
 import Reveal from './Reveal';
 import ServiceCard from './ServiceCard';
 import styles from './Services.module.css';
@@ -18,8 +18,12 @@ const mapService = (s) => ({
 export default function Services() {
   const [services, setServices] = useState([]);
 
+  // Listino della sede scelta: si aggiorna quando il cliente cambia sede
   useEffect(() => {
-    getShopServices().then((rows) => setServices(rows.map(mapService)));
+    const load = () => getShopServices().then((rows) => setServices(rows.map(mapService)));
+    load();
+    window.addEventListener(SHOP_EVENT, load);
+    return () => window.removeEventListener(SHOP_EVENT, load);
   }, []);
 
   return (

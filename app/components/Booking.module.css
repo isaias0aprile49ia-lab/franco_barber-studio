@@ -933,3 +933,39 @@
   .stepItem:not(:last-child)::after { min-width: 22px; }
   .nextBtn { min-width: 120px; }
 }
+
+/* ── Consensi promozionali (facoltativi, caselle non spuntate) ── */
+.consent {
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 4px 0 12px;
+  display: grid;
+  gap: 8px;
+}
+.consentLegend {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0 4px;
+}
+.consentRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.consentRow input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.consentNote {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  opacity: 0.75;
+  margin: 0;
+}
+.consentNote a {
+  text-decoration: underline;
+}

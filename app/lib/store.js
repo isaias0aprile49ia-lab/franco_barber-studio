@@ -97,47 +97,85 @@ export { userToAuthShape };
 // BOOKINGS — sincronizzati con BarberFlow (multi-tenant)
 // ============================================================
 
-// Slug della barberia su BarberFlow a cui appartiene questo sito
-const SHOP_SLUG = 'franco-barber-estudio';
-let _shopId = null;
+// La marca (Franco Barber) ha più sedi: sedi proprie e, in futuro, franchising.
+// Il sito e l'app sono gli stessi per tutte: il cliente sceglie la sede e
+// servizi, barbieri e prenotazioni si riferiscono solo a quella sede.
+const MAIN_SHOP_SLUG = 'franco-barber-estudio';
+const SHOP_KEY = 'franco.shop';
+export const SHOP_EVENT = 'franco:shop-changed';
 
-export const getShopId = async () => {
-  if (_shopId) return _shopId;
-  const { data, error } = await supabase()
-    .from('shops')
-    .select('id')
-    .eq('slug', SHOP_SLUG)
-    .maybeSingle();
-  if (error || !data) { console.error('getShopId', error); return null; }
-  _shopId = data.id;
-  return _shopId;
+// Versione dell'informativa privacy promozionale (pagina /privacy).
+// Va aumentata ogni volta che cambia il testo dell'informativa.
+export const MARKETING_CONSENT_VERSION = 'mkt-2026-12-v1';
+
+// Solo le colonne pubbliche: i visitatori non possono leggere le altre.
+const SHOP_COLUMNS = 'id,slug,name,city,address,phone,hours,description,hero_image,logo_url,instagram';
+const BARBER_COLUMNS = 'id,shop_id,name,role,image,color,specialties,display_order';
+const SERVICE_COLUMNS = 'id,shop_id,name,description,price,price_label,duration_minutes,display_order';
+
+export const getSelectedShopSlug = () => {
+  if (typeof window === 'undefined') return MAIN_SHOP_SLUG;
+  try { return localStorage.getItem(SHOP_KEY) || MAIN_SHOP_SLUG; } catch { return MAIN_SHOP_SLUG; }
 };
 
-// ============================================================
-// DATI DAL SAAS (barbieri, servizi, negozio) — letti dalla stessa base
-// così il sito pubblico riflette sempre ciò che il titolare configura nel SaaS.
-// ============================================================
+export const setSelectedShopSlug = (slug) => {
+  if (typeof window === 'undefined' || !slug) return;
+  try { localStorage.setItem(SHOP_KEY, slug); } catch { /* storage pieno o bloccato */ }
+  window.dispatchEvent(new CustomEvent(SHOP_EVENT, { detail: { slug } }));
+};
 
-// Dati pubblici del negozio (nome, indirizzo, orari, telefono…)
-export const getShop = async () => {
+const _shops = new Map(); // slug → Promise<shop|null>
+
+const fetchShop = async (slug) => {
   const { data, error } = await supabase()
     .from('shops')
-    .select('*')
-    .eq('slug', SHOP_SLUG)
+    .select(SHOP_COLUMNS)
+    .eq('slug', slug)
     .eq('active', true)
     .maybeSingle();
   if (error) { console.error('getShop', error); return null; }
-  if (data?.id) _shopId = data.id;
   return data;
 };
 
-// Barbieri reali del negozio (con il loro id e colore del SaaS)
-export const getShopBarbers = async () => {
-  const shopId = await getShopId();
+// Dati pubblici della sede (nome, indirizzo, orari, telefono…).
+// Se la sede salvata non esiste più si torna alla sede principale.
+export const getShop = async (slug = getSelectedShopSlug()) => {
+  if (!_shops.has(slug)) _shops.set(slug, fetchShop(slug));
+  const shop = await _shops.get(slug);
+  if (!shop) {
+    _shops.delete(slug);
+    if (slug !== MAIN_SHOP_SLUG) return getShop(MAIN_SHOP_SLUG);
+  }
+  return shop;
+};
+
+export const getShopId = async (slug) => (await getShop(slug))?.id ?? null;
+
+// Marca e sedi: nome, dati legali per la privacy e l'elenco delle sedi attive.
+let _brand;
+export const getPublicBrand = () => {
+  if (!_brand) {
+    _brand = (async () => {
+      const mainId = await getShopId(MAIN_SHOP_SLUG);
+      if (!mainId) return null;
+      const { data, error } = await supabase().rpc('get_public_brand', { p_shop_id: mainId });
+      if (error) { console.error('getPublicBrand', error); return null; }
+      return data;
+    })();
+    _brand.then((b) => { if (!b) _brand = null; });
+  }
+  return _brand;
+};
+
+export const getLocations = async () => (await getPublicBrand())?.locations || [];
+
+// Barbieri reali della sede (con il loro id e colore del SaaS)
+export const getShopBarbers = async (slug) => {
+  const shopId = await getShopId(slug);
   if (!shopId) return [];
   const { data, error } = await supabase()
     .from('barbers')
-    .select('*')
+    .select(BARBER_COLUMNS)
     .eq('shop_id', shopId)
     .eq('active', true)
     .order('display_order', { ascending: true });
@@ -145,13 +183,13 @@ export const getShopBarbers = async () => {
   return data || [];
 };
 
-// Listino servizi reale del negozio
-export const getShopServices = async () => {
-  const shopId = await getShopId();
+// Listino servizi della sede (per i franchising viene dal listino della marca)
+export const getShopServices = async (slug) => {
+  const shopId = await getShopId(slug);
   if (!shopId) return [];
   const { data, error } = await supabase()
     .from('services')
-    .select('*')
+    .select(SERVICE_COLUMNS)
     .eq('shop_id', shopId)
     .eq('active', true)
     .order('display_order', { ascending: true });
@@ -160,16 +198,6 @@ export const getShopServices = async () => {
 };
 
 const MONTHS_IT = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
-const priceToNumber = (v) => {
-  if (v == null) return null;
-  const n = parseFloat(String(v).replace(/[^\d,.]/g, '').replace(',', '.'));
-  return Number.isFinite(n) ? n : null;
-};
-const durationToMinutes = (v) => {
-  const n = parseInt(String(v).replace(/[^\d]/g, ''), 10);
-  return Number.isFinite(n) ? n : 30;
-};
-
 // Mappa dal formato DB BarberFlow al formato usato dal front-end Franco
 const fromDb = (row) => {
   const d = new Date(row.date_iso);
@@ -215,13 +243,67 @@ export const getBookingsForDate = async (date) => {
   return (data || []).map(fromDb);
 };
 
-export const createBooking = async (booking) => {
-  // L'utente NON deve essere obbligatoriamente loggato:
-  // se c'è, colleghiamo il booking al suo account; altrimenti guest checkout.
-  const user = await getCurrentUser();
+// Franjas OCUPADAS de la sede en un día, para calcular la disponibilidad en
+// el sitio público. Usa el RPC `get_busy_slots` (SECURITY DEFINER) porque el
+// RLS de `bookings` impide a un visitante anónimo leer las reservas de otros.
+// Devuelve rangos normalizados a minutos-desde-medianoche (hora local), SIN
+// datos personales.
+export const getBusySlots = async (date, slug) => {
+  const shopId = await getShopId(slug);
+  if (!shopId) return [];
+  const start = new Date(date); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  const { data, error } = await supabase().rpc('get_busy_slots', {
+    p_shop_id: shopId,
+    p_start: start.toISOString(),
+    p_end: end.toISOString(),
+  });
+  if (error) { console.error('getBusySlots', error); return []; }
+  return (data || []).map((r) => {
+    const d = new Date(r.date_iso);
+    const startMin = d.getHours() * 60 + d.getMinutes();
+    return {
+      startMin,
+      endMin: startMin + (r.duration_minutes || 30),
+      barberId: r.barber_id,
+      isBlock: !!r.is_block,
+    };
+  });
+};
 
-  const shopId = await getShopId();
-  if (!shopId) return { error: { message: 'Barberia non trovata. Riprova più tardi.' } };
+// Il SaaS accetta solo questi metodi di pagamento.
+const PAYMENT_VALUES = { 'In Salone': null, Carta: 'card', ApplePay: 'card' };
+
+// Messaggi per gli errori restituiti dalle funzioni del SaaS.
+const RPC_ERRORS = {
+  invalid_client_name: 'Inserisci il tuo nome e cognome.',
+  missing_contact: 'Inserisci email o telefono.',
+  invalid_client_email: 'Email non valida.',
+  invalid_client_phone: 'Numero di telefono non valido.',
+  invalid_email: 'Email non valida.',
+  invalid_date: "L'orario scelto non è più disponibile.",
+  shop_not_found: 'Sede non disponibile.',
+  service_not_found: 'Servizio non disponibile in questa sede.',
+  barber_not_found: 'Barbiere non disponibile in questa sede.',
+  rate_limited: 'Troppe richieste in poco tempo. Riprova più tardi.',
+  too_many_open: 'Hai già 5 prenotazioni attive in questa sede.',
+  consent_contact_missing: 'Per ricevere le promozioni inserisci il contatto del canale scelto.',
+  consent_policy_missing: 'Consenso non valido. Ricarica la pagina e riprova.',
+  consent_not_available: 'Al momento non raccogliamo iscrizioni alle promozioni.',
+};
+const friendlyError = (error) => {
+  if (!error) return null;
+  return { message: error.hint || RPC_ERRORS[error.message] || 'Qualcosa è andato storto. Riprova.' };
+};
+
+// Prenotazione tramite la funzione sicura del SaaS: controlla sede, servizio,
+// barbiere e data, prende prezzo e durata dal listino e registra i consensi
+// promozionali (solo se il cliente spunta le caselle). Se l'utente è loggato
+// la prenotazione resta collegata al suo account.
+export const createBooking = async (booking) => {
+  const shopId = await getShopId(booking.shopSlug);
+  if (!shopId) return { error: { message: 'Sede non trovata. Riprova più tardi.' } };
+  if (!booking.serviceId) return { error: { message: 'Scegli un servizio.' } };
 
   // Combina data (Date) + ora ("HH:MM") in un datetime ISO
   const when = new Date(booking.when);
@@ -230,29 +312,22 @@ export const createBooking = async (booking) => {
     when.setHours(h || 0, m || 0, 0, 0);
   }
 
-  const row = {
-    shop_id: shopId,
-    user_id: user?.id ?? null,
-    client_name: booking.clientName,
-    client_phone: booking.clientPhone,
-    client_email: booking.clientEmail,
-    // Servizi e barbieri ora vengono dal SaaS: scriviamo gli id reali così
-    // la prenotazione si collega correttamente (niente più colonne fantasma).
-    service_id: booking.serviceId || null,
-    service_name: booking.serviceName,
-    price: priceToNumber(booking.price),
-    date_iso: when.toISOString(),
-    duration_minutes: durationToMinutes(booking.duration),
-    barber_id: booking.barberId || null,
-    barber_name: booking.barberName ?? booking.barber ?? null,
-    payment_method: booking.payment,
-    extras: booking.extras || [],
-    status: booking.status || 'attiva',
-  };
-  // Niente .select() dopo l'insert: l'RLS di SELECT è personale e
-  // bloccherebbe la riga appena creata per un guest, anche se l'INSERT è valido.
-  const { error } = await supabase().from('bookings').insert(row);
-  return { data: null, error };
+  const wantsPromo = !!booking.marketingEmail || !!booking.marketingWhatsapp;
+  const { error } = await supabase().rpc('create_public_booking', {
+    p_shop_id: shopId,
+    p_service_id: booking.serviceId,
+    p_date_iso: when.toISOString(),
+    p_client_name: booking.clientName,
+    p_client_phone: booking.clientPhone,
+    p_client_email: booking.clientEmail,
+    p_barber_id: booking.barberId || null,
+    p_payment_method: PAYMENT_VALUES[booking.payment] ?? null,
+    p_marketing_email: !!booking.marketingEmail,
+    p_marketing_whatsapp: !!booking.marketingWhatsapp,
+    p_policy_version: wantsPromo ? MARKETING_CONSENT_VERSION : null,
+  });
+  if (error) console.error('createBooking', error);
+  return { data: null, error: friendlyError(error) };
 };
 
 export const updateBooking = async (id, patch) => {
@@ -297,15 +372,22 @@ export const createOrder = async (order) => {
 // NEWSLETTER (Supabase)
 // ============================================================
 
+// Iscrizione con consenso esplicito: diventa un cliente della marca con
+// consenso email registrato (informativa /privacy, versione inclusa).
 export const subscribeNewsletter = async (email) => {
   const clean = String(email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
     return { error: { message: 'Email non valida' } };
   }
-  const { error } = await supabase().from('newsletter').insert({ email: clean });
-  // 23505 = violazione di unicità → l'email è già iscritta, lo trattiamo come successo
-  if (error && error.code === '23505') return { error: null, already: true };
-  return { error };
+  const shopId = await getShopId();
+  if (!shopId) return { error: { message: 'Servizio non disponibile. Riprova più tardi.' } };
+  const { error } = await supabase().rpc('subscribe_brand_newsletter', {
+    p_shop_id: shopId,
+    p_email: clean,
+    p_policy_version: MARKETING_CONSENT_VERSION,
+  });
+  if (error) console.error('subscribeNewsletter', error);
+  return { error: friendlyError(error) };
 };
 
 // ============================================================

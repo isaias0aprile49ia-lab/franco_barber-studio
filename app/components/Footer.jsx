@@ -13,10 +13,10 @@ const links = [
 ];
 
 const info = [
-  'Chi siamo',
-  'Informativa sulla privacy',
-  'Termini e condizioni',
-  'Domande frequenti',
+  { label: 'Chi siamo', href: '#' },
+  { label: 'Informativa sulla privacy', href: '/privacy' },
+  { label: 'Termini e condizioni', href: '#' },
+  { label: 'Domande frequenti', href: '#' },
 ];
 
 export default function Footer() {
@@ -62,7 +62,7 @@ export default function Footer() {
           <h4 className={styles.colTitle}>Informazioni</h4>
           <ul className={styles.list}>
             {info.map((t) => (
-              <li key={t}><a href="#" className={styles.colLink}>{t}</a></li>
+              <li key={t.label}><a href={t.href} className={styles.colLink}>{t.label}</a></li>
             ))}
           </ul>
         </div>
