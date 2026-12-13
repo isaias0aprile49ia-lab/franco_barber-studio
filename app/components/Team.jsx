@@ -11,9 +11,14 @@ export default function Team() {
   // Barbieri della sede scelta: si aggiornano quando il cliente cambia sede
   useEffect(() => {
     const load = () => getShopBarbers().then(setTeam);
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
     load();
     window.addEventListener(SHOP_EVENT, load);
-    return () => window.removeEventListener(SHOP_EVENT, load);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener(SHOP_EVENT, load);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   return (

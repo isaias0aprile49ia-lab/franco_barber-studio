@@ -18,6 +18,12 @@ const nextConfig = {
         protocol: 'https',
         hostname: 'picsum.photos',
       },
+      {
+        // Foto dei barbieri caricate dal SaaS Apriveit (Supabase Storage)
+        protocol: 'https',
+        hostname: 'pwhdwkytmervhzsohwch.supabase.co',
+        pathname: '/storage/v1/object/public/**',
+      },
     ],
   },
 };

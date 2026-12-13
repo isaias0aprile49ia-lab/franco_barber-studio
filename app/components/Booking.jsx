@@ -157,6 +157,19 @@ export default function Booking() {
     return () => { mounted = false; };
   }, [shopSlug]);
 
+  // Professionisti aggiunti o modificati nel SaaS mentre la pagina è aperta:
+  // si ricaricano quando il cliente arriva al passo «Barbiere» o torna sulla pagina.
+  useEffect(() => {
+    const refresh = () => getShopBarbers(shopSlug).then((b) => {
+      setBarbers(b);
+      setBarberId((cur) => (b.some((x) => x.id === cur) ? cur : ''));
+    });
+    if (step === 'barber') refresh();
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [step, shopSlug]);
+
   const chooseShop = (slug) => {
     if (slug === shopSlug) return;
     setBusy([]);
