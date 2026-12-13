@@ -12,7 +12,7 @@ export default function ServiceCard({ service: s, delay = 0 }) {
   return (
     <Reveal
       as="article"
-      className={styles.card}
+      className={`${styles.card} ${s.image ? '' : styles.cardNoPhoto}`}
       delay={delay}
       role="button"
       tabIndex={0}
@@ -20,23 +20,26 @@ export default function ServiceCard({ service: s, delay = 0 }) {
       onClick={prenota}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); prenota(); } }}
     >
-      <div className={`${styles.photo} ${s.image ? '' : 'photo-slot'}`}>
-        {s.image
-          ? <Image src={s.image} alt={s.name} fill sizes="(max-width: 768px) 100vw, 25vw" className={styles.photoImg} />
-          : 'Foto'}
-        <div className={styles.hoverCta} aria-hidden="true">
-          <span className={styles.prenotaBtn}>Prenota <ArrowRight size={15} /></span>
+      {s.image && (
+        <div className={styles.photo}>
+          <Image src={s.image} alt={s.name} fill sizes="(max-width: 768px) 100vw, 25vw" className={styles.photoImg} />
+          <div className={styles.hoverCta} aria-hidden="true">
+            <span className={styles.prenotaBtn}>Prenota <ArrowRight size={15} /></span>
+          </div>
         </div>
-      </div>
+      )}
       <div className={styles.body}>
         <h3 className={styles.name}>{s.name}</h3>
-        <p className={styles.description}>{s.description}</p>
+        {s.description && <p className={styles.description}>{s.description}</p>}
         <div className={styles.meta}>
           <span className={styles.price}>{s.price}</span>
           <span className={styles.duration}>
             <Clock size={14} aria-hidden="true" /> {s.duration}
           </span>
         </div>
+        {!s.image && (
+          <span className={styles.bookLink} aria-hidden="true">Prenota <ArrowRight size={14} /></span>
+        )}
       </div>
     </Reveal>
   );

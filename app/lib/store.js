@@ -112,6 +112,7 @@ export const MARKETING_CONSENT_VERSION = 'mkt-2026-12-v1';
 const SHOP_COLUMNS = 'id,slug,name,city,address,phone,hours,description,hero_image,logo_url,instagram';
 const BARBER_COLUMNS = 'id,shop_id,name,role,image,color,specialties,display_order';
 const SERVICE_COLUMNS = 'id,shop_id,name,description,price,price_label,duration_minutes,display_order';
+const PRODUCT_COLUMNS = 'id,shop_id,name,description,price,image,category,display_order';
 
 export const getSelectedShopSlug = () => {
   if (typeof window === 'undefined') return MAIN_SHOP_SLUG;
@@ -181,6 +182,30 @@ export const getShopBarbers = async (slug) => {
     .order('display_order', { ascending: true });
   if (error) { console.error('getShopBarbers', error); return []; }
   return data || [];
+};
+
+// Prodotti in vendita della sede, caricati dal gestionale Apriveit.
+// Menu, home e footer li chiedono insieme: una sola richiesta ogni 30 s.
+const _products = new Map(); // slug → { at, promise }
+export const getShopProducts = (slug = getSelectedShopSlug()) => {
+  const hit = _products.get(slug);
+  if (hit && Date.now() - hit.at < 30000) return hit.promise;
+  const promise = fetchShopProducts(slug);
+  _products.set(slug, { at: Date.now(), promise });
+  return promise;
+};
+
+const fetchShopProducts = async (slug) => {
+  const shopId = await getShopId(slug);
+  if (!shopId) return [];
+  const { data, error } = await supabase()
+    .from('products')
+    .select(PRODUCT_COLUMNS)
+    .eq('shop_id', shopId)
+    .eq('active', true)
+    .order('display_order', { ascending: true });
+  if (error) { console.error('getShopProducts', error); return []; }
+  return (data || []).map((p) => ({ ...p, price: Number(p.price) || 0, category: p.category || 'Altro' }));
 };
 
 // Listino servizi della sede (per i franchising viene dal listino della marca)
@@ -355,7 +380,8 @@ export const getMyOrders = async () => {
 export const createOrder = async (order) => {
   const user = await getCurrentUser();
   const shopId = await getShopId();
-  const { data, error } = await supabase().from('orders').insert({
+  // Senza rileggere la riga: chi ordina senza account non può leggere gli ordini.
+  const { error } = await supabase().from('orders').insert({
     shop_id: shopId,
     user_id: user?.id ?? null,
     user_email: user?.email ?? null,
@@ -364,8 +390,8 @@ export const createOrder = async (order) => {
     subtotal: order.subtotal,
     shipping: order.shipping,
     total: order.total,
-  }).select().single();
-  return { data, error };
+  });
+  return { data: error ? null : { reference: order.reference }, error };
 };
 
 // ============================================================

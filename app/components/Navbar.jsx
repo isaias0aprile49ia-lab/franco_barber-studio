@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Menu, X, UserCircle2, ShoppingBag } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import { getCart, CART_EVENT } from '../lib/store';
+import { useShopProducts } from '../lib/useShopData';
 import styles from './Navbar.module.css';
 
 const navLinks = [
@@ -35,7 +36,12 @@ export default function Navbar() {
     return () => window.removeEventListener(CART_EVENT, update);
   }, []);
 
-  const close = () => setMenuOpen(false);
+  // Prodotti e carrello solo se la sede vende prodotti online
+  const products = useShopProducts();
+  const sellsProducts = (products?.length || 0) > 0;
+  const links = navLinks.filter((l) => l.href !== '/prodotti' || sellsProducts);
+
+    const close = () => setMenuOpen(false);
 
   return (
     <nav className={`${styles.navbar} ${scrolled ? styles.scrolled : ''}`} aria-label="Navigazione principale">
@@ -76,7 +82,7 @@ export default function Navbar() {
               <X size={22} />
             </button>
           </li>
-          {navLinks.map(({ href, label }) => (
+          {links.map(({ href, label }) => (
             <li key={href}>
               <Link href={href} className={styles.link} onClick={close}>{label}</Link>
             </li>
@@ -88,10 +94,12 @@ export default function Navbar() {
           <a href="#cuenta" className={styles.iconLink} onClick={close} aria-label="Il mio account">
             <UserCircle2 size={21} />
           </a>
-          <a href="#carrito" className={styles.iconLink} onClick={close} aria-label={`Carrello (${cartCount})`}>
-            <ShoppingBag size={19} />
-            {cartCount > 0 && <span className={styles.cartBadge}>{cartCount}</span>}
-          </a>
+          {(sellsProducts || cartCount > 0) && (
+            <a href="#carrito" className={styles.iconLink} onClick={close} aria-label={`Carrello (${cartCount})`}>
+              <ShoppingBag size={19} />
+              {cartCount > 0 && <span className={styles.cartBadge}>{cartCount}</span>}
+            </a>
+          )}
           <a href="#reservar" className={`btn btn-gold ${styles.bookBtn}`} onClick={close}>
             Prenota Cita
           </a>

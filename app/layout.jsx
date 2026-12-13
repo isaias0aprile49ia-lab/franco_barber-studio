@@ -2,6 +2,7 @@ import './globals.css';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ScrollToTop from './components/ScrollToTop';
+import MobileBookBar from './components/MobileBookBar';
 import Account from './components/Account';
 import Shop from './components/Shop';
 import Booking from './components/Booking';
@@ -44,6 +45,7 @@ export default function RootLayout({ children }) {
         <Navbar />
         <main id="main">{children}</main>
         <Footer />
+        <MobileBookBar />
         <ScrollToTop />
         <Account />
         <Shop />

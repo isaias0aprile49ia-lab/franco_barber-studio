@@ -1,26 +1,17 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { getShopServices, SHOP_EVENT } from '../lib/store';
+import { toServiceCards } from '../lib/serviceCard';
 import Reveal from './Reveal';
 import ServiceCard from './ServiceCard';
 import styles from './Services.module.css';
-
-// Mappa il servizio del SaaS al formato usato dalle card
-const mapService = (s) => ({
-  id: s.id,
-  name: s.name,
-  description: s.description,
-  price: s.price_label || (s.price != null ? `${s.price}€` : ''),
-  duration: `${s.duration_minutes} min`,
-  image: s.image || null,
-});
 
 export default function Services() {
   const [services, setServices] = useState([]);
 
   // Listino della sede scelta: si aggiorna quando il cliente cambia sede
   useEffect(() => {
-    const load = () => getShopServices().then((rows) => setServices(rows.map(mapService)));
+    const load = () => getShopServices().then((rows) => setServices(toServiceCards(rows)));
     load();
     window.addEventListener(SHOP_EVENT, load);
     return () => window.removeEventListener(SHOP_EVENT, load);

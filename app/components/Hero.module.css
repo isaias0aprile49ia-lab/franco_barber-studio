@@ -36,8 +36,10 @@
   max-width: 420px;
 }
 
-/* ---- Badge store ---- */
-.actions { display: flex; flex-wrap: wrap; gap: 1rem; }
+/* ---- Pulsanti e badge store ---- */
+.actions { display: flex; flex-wrap: wrap; gap: 0.85rem; }
+.mainCta { display: inline-flex; align-items: center; gap: 0.5rem; }
+.stores { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; }
 
 .storeBadge {
   display: inline-flex;
@@ -70,12 +72,16 @@
 .media { position: relative; }
 
 .photo {
+  position: relative;
   aspect-ratio: 5 / 4;
   width: 100%;
   border-radius: 14px;
   box-shadow: var(--shadow);
   border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--surface-2, #e0ded9);
 }
+.photoImg { object-fit: cover; object-position: center 38%; }
 
 .badge {
   position: absolute;

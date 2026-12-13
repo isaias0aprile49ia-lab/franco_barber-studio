@@ -2,14 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import { X, ShoppingBag, Plus, Minus, Trash2, Check, Lock } from 'lucide-react';
-import { products } from '../lib/data';
+import { useShopProducts } from '../lib/useShopData';
 import { getCart, addToCart, setCartQty, removeFromCart, clearCart, createOrder, CART_EVENT } from '../lib/store';
 import styles from './Shop.module.css';
 
 const formatPrice = (n) => `${n.toFixed(2).replace('.', ',')}€`;
-const categories = ['Tutti', ...Array.from(new Set(products.map((p) => p.category)))];
 
 export default function Shop() {
+  const products = useShopProducts() || [];
+  const categories = useMemo(() => ['Tutti', ...Array.from(new Set(products.map((p) => p.category)))], [products]);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('shop');
   const [category, setCategory] = useState('Tutti');
@@ -73,7 +74,7 @@ export default function Shop() {
 
   const visibleProducts = useMemo(
     () => (category === 'Tutti' ? products : products.filter((p) => p.category === category)),
-    [category]
+    [category, products]
   );
 
   const cartDetailed = useMemo(
@@ -81,7 +82,7 @@ export default function Shop() {
       const product = products.find((p) => p.id === i.id);
       return product ? { ...product, qty: i.qty, lineTotal: product.price * i.qty } : null;
     }).filter(Boolean),
-    [cart]
+    [cart, products]
   );
 
   const subtotal = cartDetailed.reduce((s, l) => s + l.lineTotal, 0);
@@ -161,7 +162,9 @@ export default function Shop() {
               {visibleProducts.map((p) => (
                 <article key={p.id} className={styles.card}>
                   <div className={styles.imageWrap}>
-                    <Image src={p.image} alt={p.name} fill sizes="(max-width: 768px) 50vw, 250px" className={styles.image} />
+                    {p.image
+                      ? <Image src={p.image} alt={p.name} fill sizes="(max-width: 768px) 50vw, 250px" className={styles.image} />
+                      : <span className={styles.noImage} aria-hidden="true"><ShoppingBag size={30} strokeWidth={1.4} /></span>}
                   </div>
                   <div className={styles.info}>
                     <span className={styles.cardCat}>{p.category}</span>
@@ -201,7 +204,9 @@ export default function Shop() {
                   {cartDetailed.map((line) => (
                     <li key={line.id} className={styles.cartItem}>
                       <div className={styles.cartImageWrap}>
-                        <Image src={line.image} alt="" fill sizes="80px" className={styles.cartImage} />
+                        {line.image
+                          ? <Image src={line.image} alt="" fill sizes="80px" className={styles.cartImage} />
+                          : <span className={styles.noImage} aria-hidden="true"><ShoppingBag size={20} strokeWidth={1.4} /></span>}
                       </div>
                       <div className={styles.cartItemBody}>
                         <p className={styles.cartItemName}>{line.name}</p>

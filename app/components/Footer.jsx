@@ -1,9 +1,11 @@
+'use client';
 import Image from 'next/image';
-import { Instagram, Facebook, MessageCircle, Phone, Mail, MapPin } from 'lucide-react';
-import { contact } from '../lib/data';
+import { Instagram, MessageCircle, Phone, MapPin, CalendarCheck } from 'lucide-react';
+import { useShop, useShopProducts } from '../lib/useShopData';
+import { formatHours, shopAddress, telHref, whatsappHref, instagramHref } from '../lib/shopInfo';
 import styles from './Footer.module.css';
 
-const links = [
+const LINKS = [
   { href: '/', label: 'Home' },
   { href: '/servizi', label: 'Servizi' },
   { href: '/#equipo', label: 'Barbieri' },
@@ -12,15 +14,26 @@ const links = [
   { href: '/contatti', label: 'Contatti' },
 ];
 
-const info = [
-  { label: 'Chi siamo', href: '#' },
+const INFO = [
+  { label: 'Chi siamo', href: '/#equipo' },
   { label: 'Informativa sulla privacy', href: '/privacy' },
-  { label: 'Termini e condizioni', href: '#' },
-  { label: 'Domande frequenti', href: '#' },
 ];
 
+// Contatti, orari e social della sede scelta, dal gestionale Apriveit:
+// si mostra solo quello che la sede ha compilato.
 export default function Footer() {
   const year = new Date().getFullYear();
+  const shop = useShop();
+  const products = useShopProducts();
+  const links = LINKS.filter((l) => l.href !== '/prodotti' || (products?.length || 0) > 0);
+
+  const address = shopAddress(shop);
+  const phone = shop?.phone || '';
+  const wa = whatsappHref(phone);
+  const ig = instagramHref(shop?.instagram);
+  const hours = formatHours(shop?.hours);
+  const mapsHref = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop?.name || ''} ${address}`)}` : null;
+
   return (
     <footer id="contacto" className={styles.footer}>
       <div className={`container ${styles.inner}`}>
@@ -36,17 +49,20 @@ export default function Footer() {
             Il tuo stile, la nostra passione.<br />
             Qualità, precisione e fiducia in ogni taglio.
           </p>
-          <div className={styles.social}>
-            <a href={contact.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className={styles.socialLink}>
-              <Instagram size={18} />
-            </a>
-            <a href="#" aria-label="Facebook" className={styles.socialLink}>
-              <Facebook size={18} />
-            </a>
-            <a href="#" aria-label="WhatsApp" className={styles.socialLink}>
-              <MessageCircle size={18} />
-            </a>
-          </div>
+          {(ig || wa) && (
+            <div className={styles.social}>
+              {ig && (
+                <a href={ig} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className={styles.socialLink}>
+                  <Instagram size={18} />
+                </a>
+              )}
+              {wa && (
+                <a href={wa} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className={styles.socialLink}>
+                  <MessageCircle size={18} />
+                </a>
+              )}
+            </div>
+          )}
         </div>
 
         <div className={styles.col}>
@@ -61,7 +77,7 @@ export default function Footer() {
         <div className={styles.col}>
           <h4 className={styles.colTitle}>Informazioni</h4>
           <ul className={styles.list}>
-            {info.map((t) => (
+            {INFO.map((t) => (
               <li key={t.label}><a href={t.href} className={styles.colLink}>{t.label}</a></li>
             ))}
           </ul>
@@ -70,24 +86,30 @@ export default function Footer() {
         <div className={styles.col}>
           <h4 className={styles.colTitle}>Contatti</h4>
           <ul className={styles.contactList}>
-            <li className={styles.contactRow}>
-              <MapPin size={15} aria-hidden="true" /> {contact.address}
-            </li>
-            <li>
-              <a href={`tel:${contact.phone.replace(/\s/g, '')}`} className={styles.contactRow}>
-                <Phone size={15} aria-hidden="true" /> {contact.phone}
-              </a>
-            </li>
-            <li>
-              <a href={`mailto:${contact.email}`} className={styles.contactRow}>
-                <Mail size={15} aria-hidden="true" /> {contact.email}
-              </a>
-            </li>
-            {contact.hours.slice(0, 1).map(({ day, time }) => (
-              <li key={day} className={styles.contactRow}>
-                <span>{day.replace('Lunedì – Venerdì', 'Lun – Ven')}: {time}</span>
+            {address && (
+              <li>
+                <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={styles.contactRow}>
+                  <MapPin size={15} aria-hidden="true" /> {address}
+                </a>
+              </li>
+            )}
+            {phone && (
+              <li>
+                <a href={telHref(phone)} className={styles.contactRow}>
+                  <Phone size={15} aria-hidden="true" /> {phone}
+                </a>
+              </li>
+            )}
+            {hours.map(({ short, time }) => (
+              <li key={short} className={styles.contactRow}>
+                <span>{short}: {time}</span>
               </li>
             ))}
+            <li>
+              <a href="#reservar" className={styles.contactRow}>
+                <CalendarCheck size={15} aria-hidden="true" /> Prenota online
+              </a>
+            </li>
           </ul>
         </div>
       </div>

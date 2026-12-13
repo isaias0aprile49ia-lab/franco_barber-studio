@@ -39,6 +39,8 @@
 
 /* ---- Logo ---- */
 .logo { display: inline-flex; align-items: center; flex-shrink: 0; }
+/* The close row only belongs to the phone menu panel */
+.closeRow { display: none; }
 .logoImg { width: auto; height: 44px; object-fit: contain; }
 .logoImgDark { display: none; }
 .logoImgLight { display: block; }
@@ -125,15 +127,10 @@
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: 0.5rem;
   }
-  .logo {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-  }
+  .logo { margin-right: auto; }
   .backdrop {
     position: fixed;
     inset: 0;

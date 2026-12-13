@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { products } from '../lib/data';
 import Reveal from '../components/Reveal';
-import ProductCard from '../components/ProductCard';
+import ProductsGrid from '../components/ProductsGrid';
 import styles from './prodotti.module.css';
 
 export const metadata = {
@@ -22,15 +21,11 @@ export default function ProdottiPage() {
           <h1 id="prodotti-title" className="section-title">Tutti i nostri prodotti</h1>
           <div className="divider" />
           <p className={styles.intro}>
-            Passa il cursore su una scheda e clicca per aggiungerla al carrello.
+            I prodotti che usiamo e consigliamo in salone: tocca una scheda per aggiungerla al carrello.
           </p>
         </Reveal>
 
-        <div className={styles.grid}>
-          {products.map((p, i) => (
-            <ProductCard key={p.id} product={p} delay={(i % 4) * 60} />
-          ))}
-        </div>
+        <ProductsGrid className={styles.grid} emptyClassName={styles.empty} />
       </div>
     </section>
   );

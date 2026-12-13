@@ -147,3 +147,21 @@
   transition: border-color 0.25s ease;
 }
 .bookLink:hover { border-bottom-color: var(--gold); }
+
+/* Card senza foto: compatta, con filo dorato e invito a prenotare */
+.cardNoPhoto { border-top: 3px solid var(--gold); }
+.cardNoPhoto .body { padding-top: 1.5rem; }
+.bookLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.card:hover .bookLink svg { transform: translateX(3px); }
+.bookLink svg { transition: transform 0.2s ease; }

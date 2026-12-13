@@ -31,7 +31,7 @@ export default function ProductCard({ product: p, delay = 0 }) {
       <div className={`${styles.photo} ${p.image ? '' : 'photo-slot'}`}>
         {p.image
           ? <Image src={p.image} alt={p.name} fill sizes="(max-width: 768px) 100vw, 20vw" className={styles.photoImg} />
-          : 'Foto'}
+          : <ShoppingBag size={34} strokeWidth={1.4} aria-hidden="true" />}
         <div className={`${styles.hoverCta} ${added ? styles.hoverCtaDone : ''}`} aria-hidden="true">
           <span className={styles.addBtn}>
             {added ? <><Check size={15} /> Aggiunto</> : <><ShoppingBag size={15} /> Aggiungi</>}

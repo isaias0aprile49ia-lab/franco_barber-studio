@@ -504,3 +504,14 @@
     max-width: 100%;
   }
 }
+
+/* Prodotto senza foto nel gestionale */
+.noImage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  background: linear-gradient(135deg, var(--surface-2, #e0ded9), var(--bg-2, #d3d1cc));
+}

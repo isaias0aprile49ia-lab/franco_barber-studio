@@ -2,7 +2,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Image from 'next/image';
 import { Lock, Check, CreditCard, ChevronDown, ChevronLeft, ChevronRight, X, ArrowLeft, ArrowRight, MapPin, User, Phone, Mail, Users } from 'lucide-react';
-import { contact } from '../lib/data';
+import { shopAddress as formatShopAddress, shopCity } from '../lib/shopInfo';
 import {
   getCurrentUser, createBooking, onAuthChange, userToAuthShape, getShopServices, getShopBarbers, getBusySlots,
   getShop, getPublicBrand, getSelectedShopSlug, setSelectedShopSlug, SHOP_EVENT,
@@ -281,7 +281,8 @@ export default function Booking() {
   const validName = clientName.trim().length >= 2;
   const formValid = validName && validPhone && validEmail;
 
-  const shopAddress = shop?.address ? [shop.address, shop.city].filter(Boolean).join(', ') : contact.address;
+  // Mappa solo se la sede ha un indirizzo nel gestionale
+  const shopAddress = shop?.address ? formatShopAddress(shop) : '';
   const mapsSrc = `https://www.google.com/maps?q=${encodeURIComponent(shopAddress)}&output=embed`;
 
   const submitBooking = async (e) => {
@@ -356,7 +357,7 @@ export default function Booking() {
                       aria-pressed={shopSlug === l.slug}
                     >
                       <span className={styles.serviceName}>{l.name}</span>
-                      <span className={styles.servicePrice}>{l.city || ''}</span>
+                      <span className={styles.servicePrice}>{shopCity(l)}</span>
                     </button>
                   ))}
                 </div>
@@ -641,6 +642,7 @@ export default function Booking() {
                 <div className={styles.receiptRow}><span>Pagamento</span><strong>{payment}</strong></div>
               </div>
 
+              {shopAddress && (
               <div className={styles.mapSection}>
                 <div className={styles.mapHeader}>
                   <MapPin size={16} className={styles.mapPin} aria-hidden="true" />
@@ -654,6 +656,7 @@ export default function Booking() {
                   referrerPolicy="no-referrer-when-downgrade"
                 />
               </div>
+              )}
             </div>
 
             <button type="button" className={`btn btn-primary ${styles.closeBtn}`} onClick={closeAll}>

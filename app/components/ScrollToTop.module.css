@@ -39,3 +39,7 @@
     height: 44px;
   }
 }
+
+@media (max-width: 920px) {
+  .btn { right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px) + 2px); width: 46px; height: 46px; }
+}
